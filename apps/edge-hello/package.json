@@ -1,16 +1,16 @@
 {
-  "name": "03-lesson",
+  "name": "edge-hello",
   "version": "1.0.0",
-  "description": "Странная деревня — телеграм-бот на Supabase (урок 3)",
+  "description": "",
   "main": "index.js",
   "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "supabase start",
     "stop": "supabase stop",
-    "serve": "supabase functions serve --env-file .env",
+    "serve": "supabase functions serve",
     "functions:deploy": "supabase functions deploy",
     "db:push": "supabase db push",
-    "db:reset": "supabase db reset",
-    "link": "supabase link --project-ref iyedbisfzdhotfrrsxdt"
+    "link": "supabase link --project-ref opcsfqdmsywuewaarbfd"
   },
   "keywords": [],
   "author": "",

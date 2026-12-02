@@ -1,6 +1,6 @@
 # Гостевой бот ресторана — роадмап
 
-Действующий план. Стек: Supabase (Postgres + Edge Functions на Deno), Telegram Bot API, TypeScript — как в `03-supabase-lesson`; админка — Vite + React + TS, shadcn/ui, TanStack Router, Redux Toolkit + RTK Query, Supabase Realtime (WebSocket).
+Действующий план. Стек: Supabase (Postgres + Edge Functions на Deno), Telegram Bot API, TypeScript — как в `village-bot`; админка — Vite + React + TS, shadcn/ui, TanStack Router, Redux Toolkit + RTK Query, Supabase Realtime (WebSocket).
 
 Источник замысла — [`../restaurant-guest-bot-mvp-plan.md`](../restaurant-guest-bot-mvp-plan.md) (входной, не редактируется).
 

@@ -1,5 +1,5 @@
 {
-  "name": "04-07-lesson",
+  "name": "restaurant-bot",
   "version": "1.0.0",
   "description": "Гостевой бот ресторана на Supabase (уроки 4–7)",
   "private": true,

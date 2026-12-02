@@ -1,16 +1,16 @@
 {
-  "name": "02-lesson",
+  "name": "village-bot",
   "version": "1.0.0",
-  "description": "",
+  "description": "Странная деревня — телеграм-бот на Supabase (урок 3)",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "supabase start",
     "stop": "supabase stop",
-    "serve": "supabase functions serve",
+    "serve": "supabase functions serve --env-file .env",
     "functions:deploy": "supabase functions deploy",
     "db:push": "supabase db push",
-    "link": "supabase link --project-ref opcsfqdmsywuewaarbfd"
+    "db:reset": "supabase db reset",
+    "link": "supabase link --project-ref iyedbisfzdhotfrrsxdt"
   },
   "keywords": [],
   "author": "",

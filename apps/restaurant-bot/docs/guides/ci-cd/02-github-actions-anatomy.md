@@ -8,7 +8,7 @@
 ## 1. Где живёт workflow и кто его читает
 
 GitHub ищет workflow **только** в `.github/workflows/` в корне репозитория. Поэтому файл лежит не в
-`apps/04-07-supabase-lesson/`, а в корне монорепо, рядом с `ci.yml` конвертера валют.
+`apps/restaurant-bot/`, а в корне монорепо, рядом с `ci.yml` конвертера валют.
 
 Каждый файл там — отдельный независимый workflow. Они не знают друг о друге и запускаются по своим `on`.
 
@@ -42,13 +42,13 @@ Push в ветку без PR не запускает ничего: ни `push` (
 
 ```yaml
 paths:
-  - "apps/04-07-supabase-lesson/**"
+  - "apps/restaurant-bot/**"
   - ".github/workflows/guest-bot.yml"
 ```
 
 Workflow запустится, только если коммит (или PR) меняет хотя бы один файл под этими шаблонами. Это монорепо:
 правка конвертера валют не должна гонять тесты гостевого бота. Поэтому и старый `ci.yml` получил свой `paths`
-по `apps/01-currency-bot/**`.
+по `apps/currency-bot/**`.
 
 Вторая строка — сам файл workflow. Без неё правка YAML (например, новый шаг) workflow не запустила бы, и
 проверить правку было бы нечем. Частая ловушка.
@@ -91,7 +91,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: apps/04-07-supabase-lesson
+        working-directory: apps/restaurant-bot
     steps: [...]
 ```
 
@@ -117,7 +117,7 @@ jobs:
     cache: pnpm
 
 - name: "Bot: deno lint"           # своя команда
-  working-directory: apps/04-07-supabase-lesson/supabase/functions
+  working-directory: apps/restaurant-bot/supabase/functions
   run: deno lint
 ```
 
@@ -169,7 +169,7 @@ jobs:
   `Admin: typecheck` с
   `src/domain/plural.ts(14,14): error TS2322: Type 'string' is not assignable to type 'number'`.
   `Admin: lint` и `Admin: build` пропущены (`skipped`): после красного шага следующие не выполняются. Прогон
-  занял 32 с. Старый `CI` на этот PR **не** запустился: правка не касалась `apps/01-currency-bot/`. PR закрыт
+  занял 32 с. Старый `CI` на этот PR **не** запустился: правка не касалась `apps/currency-bot/`. PR закрыт
   без merge.
 - На странице PR кроме нашего job'а видны проверки **Vercel**. Это не наш workflow, а приложение Vercel,
   подключённое к репозиторию раньше (деплой конвертера валют). Оно само решает, затронут ли его проект

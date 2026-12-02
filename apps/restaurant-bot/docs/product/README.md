@@ -6,4 +6,4 @@
 
 Сейчас:
 - [`../restaurant-guest-bot-mvp-plan.md`](../restaurant-guest-bot-mvp-plan.md) — MVP-план бота (лежит в корне `docs/`; перенос сюда — по твоему решению).
-- Стек — как в `../../../03-supabase-lesson` (см. ADR-001), плюс админка (ADR-002, ADR-003).
+- Стек — как в `../../../village-bot` (см. ADR-001), плюс админка (ADR-002, ADR-003).

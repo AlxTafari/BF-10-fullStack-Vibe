@@ -5,11 +5,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "apps/01-currency-bot/**"
+      - "apps/currency-bot/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
-      - "apps/01-currency-bot/**"
+      - "apps/currency-bot/**"
       - ".github/workflows/ci.yml"
 
 jobs:
@@ -29,5 +29,5 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter currency-converter-bot typecheck
-      - run: pnpm --filter currency-converter-bot test
+      - run: pnpm --filter currency-bot typecheck
+      - run: pnpm --filter currency-bot test

@@ -8,7 +8,7 @@ importers:
 
   .: {}
 
-  apps/01-currency-bot:
+  apps/currency-bot:
     dependencies:
       fastify:
         specifier: ^5.2.1
@@ -27,25 +27,19 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.2)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.13)
 
-  apps/02-supabase-lesson:
+  apps/edge-hello:
     devDependencies:
       supabase:
         specifier: ^2.117.0
         version: 2.117.0
 
-  apps/03-supabase-lesson:
+  apps/restaurant-bot:
     devDependencies:
       supabase:
         specifier: ^2.117.0
         version: 2.117.0
 
-  apps/04-07-supabase-lesson:
-    devDependencies:
-      supabase:
-        specifier: ^2.117.0
-        version: 2.117.0
-
-  apps/04-07-supabase-lesson/admin:
+  apps/restaurant-bot/admin:
     dependencies:
       '@dnd-kit/core':
         specifier: ^6.3.1
@@ -156,6 +150,12 @@ importers:
       vitest:
         specifier: ^5.0.4
         version: 5.0.4(@types/node@22.20.2)(vite@8.3.4(@types/node@22.20.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13))
+
+  apps/village-bot:
+    devDependencies:
+      supabase:
+        specifier: ^2.117.0
+        version: 2.117.0
 
 packages:
 
@@ -2616,10 +2616,6 @@ packages:
   pino@10.3.1:
     resolution: {integrity: sha512-r34yH/GlQpKZbU1BvFFqOjhISRo1MNx1tWYsYvmj6KIRHSPMT2+yHOEb1SG6NMvRoHRF0a07kCOox/9yakl1vg==}
     hasBin: true
-
-  postcss@8.5.28:
-    resolution: {integrity: sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==}
-    engines: {node: ^10 || ^12 || >=14}
 
   postcss@8.5.29:
     resolution: {integrity: sha512-49cGhUbXj8Qenv0iTMxA1cFBzxXoctpC9Ujd77t1WcbJIr6nF/eI7g/8MgxrYldFRuAXvja7xQRwavoW7kgrxQ==}
@@ -5454,12 +5450,6 @@ snapshots:
       sonic-boom: 4.2.1
       thread-stream: 4.2.0
 
-  postcss@8.5.28:
-    dependencies:
-      nanoid: 3.3.19
-      picocolors: 1.1.1
-      source-map-js: 1.2.2
-
   postcss@8.5.29:
     dependencies:
       nanoid: 3.3.19
@@ -5868,7 +5858,7 @@ snapshots:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.28
+      postcss: 8.5.29
       rollup: 4.63.2
       tinyglobby: 0.2.17
     optionalDependencies:
