@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests e2e playwright.config.ts",
     "test": "vitest run",
+    "e2e": "playwright test",
     "types:gen": "supabase gen types typescript --linked > src/api/database.types.ts",
     "check:layers": "bash scripts/check-layers.sh"
   },
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-plugin": "^1.168.43",
     "@types/node": "^22.20.2",

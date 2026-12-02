@@ -183,6 +183,25 @@ jobs:
       - name: "Admin: all tests"
         run: pnpm --filter restaurant-admin test
 
+      # E2E в браузере (admin/e2e, Playwright) на той же БД раннера. Браузер не кэшируем: установка Chromium
+      # с системными библиотеками (--with-deps) — около минуты, кэш браузеров Playwright сам по себе ломкий.
+      - name: "Admin: install Playwright browser"
+        run: pnpm --filter restaurant-admin exec playwright install --with-deps chromium
+
+      # При CI=true (GitHub ставит сам) конфиг собирает production-сборку с CSP и раздаёт её vite preview —
+      # проверяется то, что уедет на Pages. VITE_* берутся из того же .env, что у тестов (playwright.config.ts).
+      - name: "Admin: e2e (Playwright)"
+        run: pnpm --filter restaurant-admin e2e
+
+      # Отчёт со следами (DOM, сеть, консоль) упавших тестов: без него падение в браузере не разобрать.
+      - name: "Admin: e2e report on failure"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/restaurant-bot/admin/playwright-report
+          retention-days: 7
+
       # Без этого упавший тест разбирается вслепую: виртуалка исчезнет вместе с контейнерами.
       - name: Supabase logs on failure
         if: failure()
