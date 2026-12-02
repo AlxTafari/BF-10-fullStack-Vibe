@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useGetMeQuery, useSignOutMutation } from "@/api/authApi";
 import { useGetConversationsQuery, useGetUnreadCountQuery } from "@/api/chatApi";
 import { useGetOpenCountsQuery } from "@/api/requestsApi";
@@ -38,12 +38,21 @@ export function AuthedLayout() {
   // skip: пока не знаем, что сессия живая, запрос бессмыслен.
   const me = useGetMeQuery(undefined, { skip: status !== "signedIn" });
 
+  // Адрес для возврата — через ref, а не зависимостью эффекта ниже (BUG-008): navigate на /login сам меняет
+  // location.href, пока layout ещё смонтирован, и эффект с адресом в зависимостях вкладывал бы новый адрес
+  // в redirect снова и снова — до «Maximum update depth exceeded». Ref обновляется после каждого рендера.
+  const hrefRef = useRef(location.href);
+  useEffect(() => {
+    hrefRef.current = location.href;
+  });
+
   // Выход (в том числе в другой вкладке или протухший токен) → на /login с возвратом на текущий адрес.
+  // Срабатывает один раз на смену статуса: navigate у роутера стабилен.
   useEffect(() => {
     if (status === "signedOut") {
-      void navigate({ to: "/login", search: { redirect: location.href }, replace: true });
+      void navigate({ to: "/login", search: { redirect: hrefRef.current }, replace: true });
     }
-  }, [status, navigate, location.href]);
+  }, [status, navigate]);
 
   if (status !== "signedIn" || me.isLoading) {
     return <Skeleton className="mx-auto mt-24 h-24 w-full max-w-sm" />;
