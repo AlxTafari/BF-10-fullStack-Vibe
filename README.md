@@ -3,20 +3,40 @@
 [![CI](https://github.com/AlxTafari/BF-10-fullStack-Vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/AlxTafari/BF-10-fullStack-Vibe/actions/workflows/ci.yml)
 [![Guest bot](https://github.com/AlxTafari/BF-10-fullStack-Vibe/actions/workflows/guest-bot.yml/badge.svg)](https://github.com/AlxTafari/BF-10-fullStack-Vibe/actions/workflows/guest-bot.yml)
 
+Проекты курса по вайбкодингу: три Telegram-бота и учебная Edge Function. Основной проект — гостевой бот ресторана с админкой.
+
 ## Проекты
 
 | Папка | Описание | Бот | Стек |
 |---|---|---|---|
-| [01-currency-bot](apps/01-currency-bot/) | Находит валюту в тексте сообщения и отвечает курсом, кросс-курсом или конвертацией суммы | [@whatsupcurrencybot](https://t.me/whatsupcurrencybot) | Node, TypeScript, Fastify |
-| [02-supabase-lesson](apps/02-supabase-lesson/) | Знакомство с Supabase Edge Functions: функция `hello` | — | Supabase, Deno |
-| [03-supabase-lesson](apps/03-supabase-lesson/) | Текстовая игра «Странная деревня»: персонаж, локации, хроника вестей с реакциями | [@pg_village_bot](https://t.me/pg_village_bot) | Supabase, Edge Functions |
-| [04-07-supabase-lesson](apps/04-07-supabase-lesson/) | Гостевой бот ресторана (меню, бронь, обращения, AI-ассистент) + [админка](apps/04-07-supabase-lesson/admin/) для менеджера: заявки, чат с гостями | [@myrest_guest_bot](https://t.me/myrest_guest_bot) | Supabase, Edge Functions, Vite, React |
+| [currency-bot](apps/currency-bot/) | Находит валюту в тексте сообщения и отвечает курсом, кросс-курсом или конвертацией суммы | [@whatsupcurrencybot](https://t.me/whatsupcurrencybot) | Node, TypeScript, Fastify, Vercel |
+| [edge-hello](apps/edge-hello/) | Знакомство с Supabase Edge Functions: функция `hello` | — | Supabase, Deno |
+| [village-bot](apps/village-bot/) | Текстовая игра «Странная деревня»: персонаж, локации, хроника вестей с реакциями | [@pg_village_bot](https://t.me/pg_village_bot) | Supabase, Postgres, Edge Functions |
+| [restaurant-bot](apps/restaurant-bot/) | Гостевой бот ресторана: меню, бронь, обращения, AI-ассистент с базой знаний (RAG), голос. [Админка](apps/restaurant-bot/admin/) менеджера: справочники, заявки, чат с гостями, база знаний, статистика AI | [@myrest_guest_bot](https://t.me/myrest_guest_bot) | Supabase, Edge Functions, pgvector, Gemini, Vite, React |
+
+## Курс по урокам
+
+Какая тема урока где сделана — в [COURSE.md](COURSE.md). Коротко:
+
+| Урок | Тема | Проект |
+|---|---|---|
+| 1 | Telegram-бот | currency-bot |
+| 2 | Supabase: что это, основы | edge-hello |
+| 3 | Базы данных, Postgres | village-bot |
+| 4 | WebSocket | restaurant-bot: Realtime в админке |
+| 5 | Миграции, чат «вопрос — ответ» | restaurant-bot: чат гостей, ответы менеджера |
+| 6 | Авторизация в Supabase | restaurant-bot: вход менеджера, RLS |
+| 7 | AI через API | restaurant-bot: агент на Gemini |
+| 8 | RAG, векторы | restaurant-bot: pgvector, индексация |
+| 9 | RAG вместе с AI | restaurant-bot: поиск по базе знаний как tool агента |
+| 10 | Тесты, e2e | restaurant-bot: сценарные, интеграционные, CI |
 
 ## Требования
 
-- Node ≥ 20
-- pnpm
-- [Supabase CLI](https://supabase.com/docs/guides/cli) и Docker: для проектов 02–07
+- Node ≥ 20 (CI работает на 24)
+- pnpm 10+ (`pnpm-workspace.yaml` использует `allowBuilds`)
+- [Supabase CLI](https://supabase.com/docs/guides/cli) и Docker: для edge-hello, village-bot, restaurant-bot
+- Deno: для проверок и тестов restaurant-bot
 
 ## Быстрый старт
 
@@ -28,23 +48,25 @@ pnpm install
 
 | Проект | Запуск |
 |---|---|
-| 01 | `pnpm dev:bot` |
-| 02 | `pnpm start:supabase`, потом `pnpm serve:supabase` |
-| 03 | `pnpm start:village`, потом `pnpm serve:village` |
-| 04-07 | `pnpm start:rest`, потом `pnpm serve:rest` |
+| currency-bot | `pnpm dev:currency` |
+| edge-hello | `pnpm start:hello`, потом `pnpm serve:hello` |
+| village-bot | `pnpm start:village`, потом `pnpm serve:village` |
+| restaurant-bot | `pnpm start:rest`, потом `pnpm serve:rest` |
 | админка | `pnpm dev:admin`: http://localhost:5173 |
 
-Все скрипты лежат в корневом `package.json`, суффикс указывает на проект: `:bot`, `:supabase`, `:village`, `:rest`, `:admin`.
+Все скрипты лежат в корневом `package.json`, суффикс указывает на проект: `:currency`, `:hello`, `:village`, `:rest`, `:admin`.
 
 ## Структура
 
 ```
 apps/
-  01-currency-bot/
-  02-supabase-lesson/
-  03-supabase-lesson/
-  04-07-supabase-lesson/
-    admin/          # отдельный пакет workspace
+  currency-bot/
+  edge-hello/
+  village-bot/
+  restaurant-bot/
+    admin/          # отдельный пакет workspace (restaurant-admin)
     docs/           # документация проекта, начинать с docs/STATE.md
-.github/workflows/  # CI: ci.yml для 01, guest-bot.yml для 04-07
+.github/workflows/  # ci.yml для currency-bot, guest-bot.yml для restaurant-bot
+COURSE.md           # карта курса: урок → тема → где сделано
+LOG.md              # журнал работы над монорепо целиком
 ```
