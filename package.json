@@ -37,6 +37,5 @@
     "test:admin": "pnpm --filter restaurant-admin test",
     "types:gen:admin": "pnpm --filter restaurant-admin types:gen",
     "check:layers:admin": "pnpm --filter restaurant-admin check:layers"
-  },
-  "workspaces": ["apps/*", "apps/*/admin"]
+  }
 }

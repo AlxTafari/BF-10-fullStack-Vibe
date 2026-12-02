@@ -17,15 +17,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      # Версии pnpm и Node — те же, что в guest-bot.yml и локально: pnpm-workspace.yaml использует allowBuilds (pnpm 10+).
+      - uses: pnpm/action-setup@v6
         with:
-          version: 9
+          version: 11.17.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
