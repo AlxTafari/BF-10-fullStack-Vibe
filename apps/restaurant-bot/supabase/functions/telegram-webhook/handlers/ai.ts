@@ -15,6 +15,8 @@ const TYPING_REFRESH_MS = 4_000;
  */
 export async function handleAiText(ctx: HandlerContext, settings: AiSettings): Promise<void> {
   const turn = await runTurn(ctx, settings);
+  // Пока модель думала, гость отменил сценарий или подключился менеджер: последнее слово за ними, бот молчит.
+  if (turn.kind === "outdated") return;
   if (turn.kind === "reply") {
     await sendAgentReply(ctx, turn, null);
     return;
@@ -35,6 +37,7 @@ export async function handleAiText(ctx: HandlerContext, settings: AiSettings): P
  */
 export async function handleAiOnStep(ctx: HandlerContext, settings: AiSettings, stepResult: AdvanceResult): Promise<void> {
   const turn = await runTurn(ctx, settings);
+  if (turn.kind === "outdated") return;
   if (turn.kind === "reply") {
     await sendAgentReply(ctx, turn, stepResult);
     return;

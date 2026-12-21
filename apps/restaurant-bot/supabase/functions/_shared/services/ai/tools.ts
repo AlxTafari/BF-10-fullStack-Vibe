@@ -37,6 +37,10 @@ export interface FlowHolder {
    * черновик — второй затёр бы поля первого. Через очередь каждый видит результат предыдущего.
    */
   queue: Promise<unknown>;
+  /** Метка поколения сценария на начало хода: черновик пишется, только пока она не сменилась (BUG-005). */
+  epoch: string;
+  /** Метка сменилась, черновик отклонён: ход больше не нужен, агент его заканчивает. */
+  outdated: boolean;
 }
 
 /** Выполняет fn после предыдущих draft-вызовов хода. Сбой одного не останавливает очередь. */
@@ -62,6 +66,9 @@ export interface ToolContext {
 }
 
 type ToolResult = Record<string, unknown>;
+
+/** Черновик не записан: сценарий изменили без агента. Модель этого не увидит — ход на этом заканчивается (agent.ts). */
+const DRAFT_OUTDATED: ToolResult = { error: "draft_outdated" };
 
 interface ToolDefinition {
   schema: LlmToolSchema;
@@ -362,11 +369,16 @@ const TOOLS: ToolDefinition[] = [
         comment: draftString(args, "comment"),
       };
       const o = await inDraftQueue(ctx.flow, async () => {
-        const outcome = await draftBookingFromAgent(ctx.client, ctx.conversationId, ctx.flow.state, input, ctx.guest);
+        const outcome = await draftBookingFromAgent(ctx.client, ctx.conversationId, ctx.flow.state, input, ctx.guest, ctx.flow.epoch);
+        if (!outcome) {
+          ctx.flow.outdated = true;
+          return null;
+        }
         ctx.flow.state = outcome.result.state;
         ctx.flow.changed = outcome.result;
         return outcome;
       });
+      if (!o) return DRAFT_OUTDATED;
       const ready = o.result.state.step === "confirm";
       return {
         draft: o.result.state.data,
@@ -410,11 +422,16 @@ const TOOLS: ToolDefinition[] = [
         useTelegram: args.useTelegram === true,
       };
       const o = await inDraftQueue(ctx.flow, async () => {
-        const outcome = await draftGuestRequestFromAgent(ctx.client, ctx.conversationId, ctx.flow.state, input, ctx.guest);
+        const outcome = await draftGuestRequestFromAgent(ctx.client, ctx.conversationId, ctx.flow.state, input, ctx.guest, ctx.flow.epoch);
+        if (!outcome) {
+          ctx.flow.outdated = true;
+          return null;
+        }
         ctx.flow.state = outcome.result.state;
         ctx.flow.changed = outcome.result;
         return outcome;
       });
+      if (!o) return DRAFT_OUTDATED;
       const state = o.result.state;
       const ready = state.step === "confirm";
       return {

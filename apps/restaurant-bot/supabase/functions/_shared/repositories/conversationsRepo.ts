@@ -34,14 +34,40 @@ export async function upsertConversation(
   return data as ConversationRow;
 }
 
-/** Сохраняет состояние сценария целиком (`{}` = сценария нет). */
+/**
+ * Сохраняет состояние сценария целиком (`{}` = сценария нет) и начинает новое поколение (`state_epoch`): черновик
+ * агента, начатый до этой записи, больше не сохранится. Возвращает новую метку.
+ */
 export async function setConversationState(
   client: SupabaseClient,
   conversationId: string,
   state: Record<string, unknown>,
-): Promise<void> {
-  const { error } = await client.from("conversations").update({ state }).eq("id", conversationId);
+): Promise<string> {
+  const epoch = crypto.randomUUID();
+  const { error } = await client.from("conversations").update({ state, state_epoch: epoch }).eq("id", conversationId);
   if (error) throw error;
+  return epoch;
+}
+
+/**
+ * Черновик от агента (BUG-005): пишется, только если поколение то же, что в начале хода. false — пока модель думала,
+ * сценарий отменили, продвинули кнопкой или подключился менеджер. Проверка и запись — один UPDATE, он атомарен.
+ * Метку не меняет: ход может сохранить черновик несколько раз.
+ */
+export async function saveAgentDraftState(
+  client: SupabaseClient,
+  conversationId: string,
+  state: Record<string, unknown>,
+  expectedEpoch: string,
+): Promise<boolean> {
+  const { data, error } = await client
+    .from("conversations")
+    .update({ state })
+    .eq("id", conversationId)
+    .eq("state_epoch", expectedEpoch)
+    .select("id");
+  if (error) throw error;
+  return (data?.length ?? 0) > 0;
 }
 
 /**
@@ -56,7 +82,7 @@ export async function clearStateIfDraft(
 ): Promise<boolean> {
   const { data, error } = await client
     .from("conversations")
-    .update({ state: {} })
+    .update({ state: {}, state_epoch: crypto.randomUUID() })
     .eq("id", conversationId)
     .eq("state->>draftId", draftId)
     .select("id");

@@ -13,8 +13,11 @@ import {
   type LlmTranscription,
 } from "./types.ts";
 
-/** Шаг сценария: готовый ответ, ошибка заданного класса или функция от запроса (для проверок по ходу). */
-export type FakeLlmStep = LlmResponse | { error: LlmErrorKind } | ((request: LlmRequest) => LlmResponse);
+/**
+ * Шаг сценария: готовый ответ, ошибка заданного класса или функция от запроса (для проверок по ходу).
+ * Асинхронная функция — то, что случилось, пока модель думала: гость нажал «Отменить», подключился менеджер.
+ */
+export type FakeLlmStep = LlmResponse | { error: LlmErrorKind } | ((request: LlmRequest) => LlmResponse | Promise<LlmResponse>);
 
 /** Шаг распознавания — своя очередь: голосовой тест задаёт расшифровку отдельно от ответов агента. */
 export type FakeTranscribeStep = LlmTranscription | { error: LlmErrorKind };
@@ -51,7 +54,7 @@ export function createFakeLlm(steps: FakeLlmStep[], model = "fake-model", transc
       requests.push({ ...request, messages: [...request.messages] });
       const step = queue.shift();
       if (!step) throw new Error("fakeLlm: неожиданный вызов, сценарий исчерпан");
-      if (typeof step === "function") return step(request);
+      if (typeof step === "function") return await step(request);
       if ("error" in step) throw new LlmError(step.error, `fake ${step.error}`);
       return step;
     },

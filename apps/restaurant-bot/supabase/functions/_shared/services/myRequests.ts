@@ -6,8 +6,7 @@ import {
   type MyGuestRequest,
 } from "../domain/myRequests.ts";
 import {
-  cancelBookingIfActive,
-  cancelPendingChanges,
+  cancelBookingWithChange,
   findBookingForConversation,
   findPendingChange,
   listBookingsForConversation,
@@ -81,9 +80,8 @@ export async function cancelMyBooking(
   bookingId: string,
   now: Date = new Date(),
 ): Promise<CancelMyBookingResult> {
-  const booking = await cancelBookingIfActive(client, bookingId, conversationId, now.toISOString());
-  if (!booking) return { ok: false, reason: "not_cancellable" };
   // Отмена исходной брони тянет за собой её ожидающее изменение: изменять отменённое нечего.
-  const alsoCancelledChange = booking.replaces_id === null ? await cancelPendingChanges(client, booking.id) : false;
-  return { ok: true, booking, alsoCancelledChange };
+  const cancelled = await cancelBookingWithChange(client, bookingId, conversationId, now.toISOString());
+  if (!cancelled) return { ok: false, reason: "not_cancellable" };
+  return { ok: true, booking: cancelled.booking, alsoCancelledChange: cancelled.changeCancelled };
 }

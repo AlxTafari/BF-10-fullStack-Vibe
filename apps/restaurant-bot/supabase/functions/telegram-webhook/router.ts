@@ -39,7 +39,7 @@ import { handleCategory, handleDish, handleMenuCategories, handleSearch } from "
 import { handleVoice } from "./handlers/voice.ts";
 import { logIncoming, sendTemporary } from "./logging.ts";
 
-// /start и /start@bot_name (так Telegram шлёт команду в группах).
+// /start и /start@bot_name: с именем бота команду можно прислать и в личном чате.
 const START_COMMAND = /^\/start(@\S+)?$/i;
 const CANCEL_COMMAND = /^\/cancel(@\S+)?$/i;
 
@@ -72,7 +72,9 @@ async function buildContext(
   chatType: string | undefined,
   callbackMessageId: number | null,
 ): Promise<HandlerContext | null> {
-  if (!from || chatId === undefined) return null;
+  // Только личный чат (BUG-004). Диалог у гостя один на ресторан, chat_id перезаписывается каждым апдейтом: команда
+  // в группе увела бы туда ответы менеджера и показала бы личные заявки. Проверка — до открытия диалога.
+  if (!from || chatId === undefined || chatType !== "private") return null;
   const conversation = await openConversation(deps.client, {
     externalUserId: from.id,
     chatId,
@@ -89,7 +91,7 @@ async function buildContext(
     username: from.username ?? null,
     firstName: from.first_name || null,
     conversation,
-    isPrivate: chatType === "private",
+    isPrivate: true, // другие чаты отсечены выше
     callbackMessageId,
     llm: deps.llm,
     embed: deps.embed ?? null,

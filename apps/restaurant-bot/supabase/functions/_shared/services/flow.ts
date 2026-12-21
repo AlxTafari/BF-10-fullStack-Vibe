@@ -19,10 +19,11 @@ import {
   type GuestRequestDraftField,
   type GuestRequestDraftInput,
 } from "../domain/guestRequestDraft.ts";
-import { clearStateIfDraft, setConversationState } from "../repositories/conversationsRepo.ts";
+import { clearStateIfDraft, findConversationById, saveAgentDraftState, setConversationState } from "../repositories/conversationsRepo.ts";
 import { findBookingRequestByKey } from "../repositories/bookingRequestsRepo.ts";
 import { findGuestRequestByKey } from "../repositories/guestRequestsRepo.ts";
 import { getRestaurant } from "../repositories/restaurantsRepo.ts";
+import { isHandoffActive } from "../domain/managerChat.ts";
 import type { BookingRequestRow, ConversationRow, GuestRequestRow } from "../types.ts";
 import { type BookingFieldErrors, createBookingRequest } from "./bookingRequests.ts";
 import { getMyBooking } from "./myRequests.ts";
@@ -37,11 +38,15 @@ export function getFlowState(conversation: ConversationRow, now: Date = new Date
   return parseFlowState(conversation.state, now);
 }
 
-export async function saveFlowState(client: SupabaseClient, conversationId: string, state: FlowState): Promise<void> {
-  await setConversationState(client, conversationId, state as unknown as Record<string, unknown>);
+/** Возвращает новую метку поколения сценария (state_epoch). */
+export async function saveFlowState(client: SupabaseClient, conversationId: string, state: FlowState): Promise<string> {
+  return await setConversationState(client, conversationId, state as unknown as Record<string, unknown>);
 }
 
-/** Сбрасывает сценарий: state = {}. Безопасно вызывать, когда сценария нет. */
+/**
+ * Сбрасывает сценарий: state = {}. Вызывать и когда сценария нет: новая метка поколения не даст ходу агента,
+ * который ещё идёт, записать черновик после отмены (BUG-005).
+ */
 export async function cancelFlow(client: SupabaseClient, conversationId: string): Promise<void> {
   await setConversationState(client, conversationId, {});
 }
@@ -107,7 +112,6 @@ export async function startChangeFlow(
   return result;
 }
 
-/** Применяет ввод гостя к живому сценарию, сохраняет новое состояние, возвращает ответ. */
 /**
  * Экран текущего шага без изменений и записи — запасной ответ, когда агент не разобрал поправку на карточке (S09):
  * карточка та же, сверху причина. Не advance: тот дописал бы текст гостя в пожелания.
@@ -123,13 +127,17 @@ export async function currentFlowScreen(
   return { state, reply: error ? { screen, error } : { screen } };
 }
 
+/**
+ * Применяет ввод гостя к живому сценарию, сохраняет новое состояние, возвращает ответ.
+ * epoch — новая метка поколения: если дальше текст разбирает агент, его ход начинается с неё. null — запись не делалась.
+ */
 export async function continueFlow(
   client: SupabaseClient,
   conversationId: string,
   state: FlowState,
   input: FlowInput,
   guest: GuestIdentity,
-): Promise<AdvanceResult> {
+): Promise<AdvanceResult & { epoch: string | null }> {
   const env = await loadEnv(client, guest);
   const result = state.flow === "booking"
     ? advanceBooking(state, input, env)
@@ -137,8 +145,8 @@ export async function continueFlow(
   // «Отправить» состояние не пишет: дальше submitFlow работает с ним в памяти. Иначе при двойном тапе отставший
   // обработчик (прочитал диалог до чужой отправки) записал бы уже отправленный черновик обратно, снова «выиграл» его
   // в clearStateIfDraft и ответил гостю второй раз (S07). При сбое вставки в БД остаётся сводка — повтор работает.
-  if (result.reply.screen.screen !== "submit") await saveFlowState(client, conversationId, result.state);
-  return result;
+  const epoch = result.reply.screen.screen === "submit" ? null : await saveFlowState(client, conversationId, result.state);
+  return { ...result, epoch };
 }
 
 // ---------------------------------------------------------------- черновик от агента (S09)
@@ -147,6 +155,7 @@ export async function continueFlow(
  * Поля брони, разобранные агентом из фразы гостя, → тот же черновик, что у кнопок (§4.7). Заявку не создаёт.
  * current — живой сценарий на момент вызова (за ход агент может вызвать draft несколько раз, поэтому передаётся
  * последним известным, а не перечитывается из диалога).
+ * epoch — метка поколения на начало хода. null в ответе — сценарий с тех пор изменили без агента, черновик не записан.
  */
 export async function draftBookingFromAgent(
   client: SupabaseClient,
@@ -154,11 +163,11 @@ export async function draftBookingFromAgent(
   current: FlowState | null,
   input: BookingDraftInput,
   guest: GuestIdentity,
-): Promise<BookingDraftOutcome> {
+  epoch: string,
+): Promise<BookingDraftOutcome | null> {
   const env = await loadEnv(client, guest);
   const outcome = applyBookingDraft(current, input, env);
-  await saveFlowState(client, conversationId, outcome.result.state);
-  return outcome;
+  return await saveAgentDraft(client, conversationId, outcome.result.state, epoch) ? outcome : null;
 }
 
 /** То же для обращения менеджеру (§4.16). */
@@ -168,11 +177,28 @@ export async function draftGuestRequestFromAgent(
   current: FlowState | null,
   input: GuestRequestDraftInput,
   guest: GuestIdentity,
-): Promise<DraftOutcome<GuestRequestDraftField>> {
+  epoch: string,
+): Promise<DraftOutcome<GuestRequestDraftField> | null> {
   const env = await loadEnv(client, guest);
   const outcome = applyGuestRequestDraft(current, input, env);
-  await saveFlowState(client, conversationId, outcome.result.state);
-  return outcome;
+  return await saveAgentDraft(client, conversationId, outcome.result.state, epoch) ? outcome : null;
+}
+
+function saveAgentDraft(client: SupabaseClient, conversationId: string, state: FlowState, epoch: string): Promise<boolean> {
+  return saveAgentDraftState(client, conversationId, state as unknown as Record<string, unknown>, epoch);
+}
+
+/**
+ * Ход агента устарел, пока модель думала (BUG-005)? started — диалог в начале хода; inFlow — ответ несёт шаг сценария.
+ * Менеджер подключился — бот молчит с любым ответом. Сценарий отменён или продвинут — молчит только ответ с шагом:
+ * обычный ответ на вопрос («есть парковка?») нужен гостю, даже если он успел открыть меню.
+ */
+export async function isAgentTurnOutdated(client: SupabaseClient, started: ConversationRow, inFlow: boolean): Promise<boolean> {
+  const current = await findConversationById(client, started.id);
+  if (!current) return true;
+  const now = new Date();
+  if (isHandoffActive(current.handoff_until, now) && !isHandoffActive(started.handoff_until, now)) return true;
+  return inFlow && current.state_epoch !== started.state_epoch;
 }
 
 // ---------------------------------------------------------------- отправка заявки

@@ -123,8 +123,8 @@ async function bookingOnCard(client: SupabaseClient, conversation: ConversationR
   for (let i = 1; i <= 7; i++) {
     const date = new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10);
     const input = { date, time: "19:00", guests: 3, name: "Анна", contact: "+302310000000" };
-    const outcome = await draftBookingFromAgent(client, conversation.id, null, input, GUEST);
-    if (outcome.result.state.step === "confirm") return;
+    const outcome = await draftBookingFromAgent(client, conversation.id, null, input, GUEST, conversation.state_epoch);
+    if (outcome?.result.state.step === "confirm") return;
   }
   throw new Error("не нашлось даты с 19:00 на неделю вперёд — проверь часы работы в seed");
 }
@@ -133,8 +133,8 @@ async function bookingOnCard(client: SupabaseClient, conversation: ConversationR
 async function bookingAtTime(client: SupabaseClient, conversation: ConversationRow): Promise<void> {
   for (let i = 1; i <= 7; i++) {
     const date = new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10);
-    const outcome = await draftBookingFromAgent(client, conversation.id, null, { date, guests: 2 }, GUEST);
-    if (outcome.accepted.includes("date")) return;
+    const outcome = await draftBookingFromAgent(client, conversation.id, null, { date, guests: 2 }, GUEST, conversation.state_epoch);
+    if (outcome?.accepted.includes("date")) return;
   }
   throw new Error("не нашлось рабочей даты на неделю вперёд — проверь часы работы в seed");
 }
@@ -193,6 +193,8 @@ async function runCase(client: SupabaseClient, restaurantId: string, c: Case): P
     const started = Date.now();
     const turn = await runAgentTurn({ client, llm, embed }, { conversation, settings: DEFAULT_AI_SETTINGS, guest: GUEST });
     const ms = Date.now() - started;
+    // Диалог во время прогона никто не меняет, но тип хода это допускает.
+    if (turn.kind === "outdated") return { name: c.name, ok: false, tools: [], problem: "ход устарел", text: "", ms };
     if (turn.kind === "fallback") {
       return { name: c.name, ok: false, tools: [], problem: `запасной ответ: ${turn.reason}`, text: "", ms };
     }
