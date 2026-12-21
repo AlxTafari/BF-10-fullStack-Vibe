@@ -126,6 +126,15 @@ describe.skipIf(!enabled)("RPC смены статусов заявок", () => 
       expect(await statusOf(id)).toBe("pending");
     });
 
+    it("отмену гостем (cancel_booking_by_guest) из админки не вызвать: только service role бота", async () => {
+      const id = await makeBooking("pending");
+      for (const client of [anon, outsider, managerA]) {
+        const res = await client.rpc("cancel_booking_by_guest", { p_id: id, p_conversation_id: crypto.randomUUID() });
+        expect(res.error?.code).toBe("42501"); // permission denied
+      }
+      expect(await statusOf(id)).toBe("pending");
+    });
+
     it("несуществующая заявка — not_found", async () => {
       const res = await setBooking(managerA, crypto.randomUUID(), "pending", "confirmed");
       expect(res.error?.message).toBe("not_found");

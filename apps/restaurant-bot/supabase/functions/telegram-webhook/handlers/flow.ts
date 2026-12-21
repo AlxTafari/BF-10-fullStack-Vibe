@@ -11,7 +11,7 @@ import {
   SUBMIT_FAILED,
   SUBMIT_REJECTED,
 } from "../../_shared/content.ts";
-import type { FlowInput, FlowReply, FlowState } from "../../_shared/domain/flowState.ts";
+import { type FlowInput, type FlowReply, type FlowState, isOtherStepAction } from "../../_shared/domain/flowState.ts";
 import { getAiSettings } from "../../_shared/services/aiSettings.ts";
 import { cancelFlow, continueFlow, currentFlowScreen, isDraftSubmitted, startFlow, submitFlow } from "../../_shared/services/flow.ts";
 import { notifyManager } from "../../_shared/services/managerNotification.ts";
@@ -34,10 +34,10 @@ export async function handleFlowStart(ctx: HandlerContext, flow: FlowState["flow
   await showFlowScreen(ctx, state.draftId, flowReply);
 }
 
-/** Сбрасывает сценарий, если он был. Для /start, /cancel и кнопок главного меню. */
+/** Сбрасывает сценарий. Для /start, /cancel и кнопок главного меню. */
 export async function resetFlow(ctx: HandlerContext): Promise<void> {
-  // state = {} — сценария нет, лишний UPDATE не нужен.
-  if (Object.keys(ctx.conversation.state).length > 0) await cancelFlow(ctx.client, ctx.conversation.id);
+  // И когда сценария нет: агент мог ещё не дописать черновик по прошлой фразе, сброс его отменяет (BUG-005).
+  await cancelFlow(ctx.client, ctx.conversation.id);
 }
 
 export async function handleCancelCommand(ctx: HandlerContext): Promise<void> {
@@ -67,6 +67,8 @@ export async function handleFlowAction(ctx: HandlerContext, state: FlowState, ac
     await replyNav(ctx, `flow:${state.draftId}`, FLOW_CANCELLED, MAIN_MENU_KEYBOARD);
     return;
   }
+  // Кнопка другого шага: второй тап по часу, когда бот уже спросил о гостях (BUG-003). Экран верный — молчим.
+  if (isOtherStepAction(state, action)) return;
   await advance(ctx, state, { type: "action", action });
 }
 
@@ -92,7 +94,9 @@ async function advance(ctx: HandlerContext, state: FlowState, input: FlowInput):
   if (input.type === "text" && result.reply.error && ctx.llm) {
     const settings = await getAiSettings(ctx.client, ctx.conversation.restaurant_id);
     if (settings.aiEnabled) {
-      await handleAiOnStep(ctx, settings, result);
+      // continueFlow записал шаг и сменил метку поколения: ход агента начинается с новой, иначе сразу «устареет».
+      const conversation = { ...ctx.conversation, state_epoch: result.epoch ?? ctx.conversation.state_epoch };
+      await handleAiOnStep({ ...ctx, conversation }, settings, result);
       return;
     }
   }

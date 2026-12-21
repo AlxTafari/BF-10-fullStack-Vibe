@@ -32,6 +32,7 @@ import { NO_DATA } from "../_shared/domain/formatRestaurantInfo.ts";
 import { continueFlow, getFlowState, submitFlow } from "../_shared/services/flow.ts";
 import { createServiceClient } from "../_shared/supabaseClient.ts";
 import type { ConversationRow } from "../_shared/types.ts";
+import { routeUpdate } from "./router.ts";
 import { createFakeTelegram, type FakeTelegram, telegramError } from "./testing/fakeTelegram.ts";
 import { createTestGuest, type TestGuest } from "./testing/guest.ts";
 import { findInternals, guestVisibleTexts } from "./testing/internals.ts";
@@ -470,5 +471,62 @@ Deno.test({
         ["answerCallbackQuery", null],
       ]);
       assertEquals(await countButtons(), BUTTON_RATE_MAX);
+    }),
+});
+
+// ---------------------------------------------------------------- исправленные баги
+
+Deno.test({
+  name: "BUG-003: второй тап по часу на шаге гостей — тишина, шаг прежний",
+  ...opts,
+  fn: () =>
+    scenario(async (s) => {
+      const { guest, tg } = s;
+      await guest.tap(MENU_BOOKING);
+      await guest.tapWhere(hasActionPrefix("d="));
+      await guest.tapWhere(hasActionPrefix("p="));
+      const hour = need(guest.screen().keyboard.flat().find(hasActionPrefix("h=")), "кнопка часа");
+      await guest.tap(hour.callback_data);
+      const before = guest.screen();
+      assertStringIncludes(before.text, "Сколько будет гостей");
+      const shown = tg.calls.filter((c) => c.text !== null).length;
+
+      await guest.tap(hour.callback_data);
+      assertEquals(guest.screen(), before);
+      assertEquals(tg.calls.filter((c) => c.text !== null).length, shown, "бот что-то ответил на лишний тап");
+
+      await guest.text("2");
+      assertStringIncludes(guest.screen().text, "На чьё имя");
+    }),
+});
+
+Deno.test({
+  name: "BUG-004: команда и кнопка в группе не меняют адрес личного диалога и ничего не показывают",
+  ...opts,
+  fn: () =>
+    scenario(async ({ client, tg, guest }) => {
+      await guest.text("/start");
+      const id = await guest.conversationId();
+      const row = async () => (await client.from("conversations").select("chat_id, state").eq("id", id).single()).data;
+      const count = async () =>
+        (await client.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", id)).count;
+      const [rowBefore, countBefore] = [await row(), await count()];
+      assertEquals(rowBefore?.chat_id, guest.id);
+
+      const chat = { id: guest.id - 1, type: "supergroup" };
+      const from = { id: guest.id, is_bot: false, first_name: "Тест" };
+      const updateId = guest.id * 1000 - 900; // свой диапазон, как у гостя, но в стороне от его счётчика
+      try {
+        await routeUpdate({ client, tg, llm: null }, { update_id: updateId, message: { message_id: 1, from, chat, text: "/start@bot" } });
+        await routeUpdate({ client, tg, llm: null }, {
+          update_id: updateId - 1,
+          callback_query: { id: "cq", from, data: MENU_MY, message: { message_id: 1, chat } },
+        });
+      } finally {
+        await client.from("processed_updates").delete().in("update_id", [updateId, updateId - 1]);
+      }
+      assertEquals(await row(), rowBefore);
+      assertEquals(await count(), countBefore);
+      assertEquals(tg.messages(chat.id), []);
     }),
 });

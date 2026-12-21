@@ -10,7 +10,7 @@ import { type Embedder, type LlmClient, LlmError, type LlmMessage } from "../../
 import { countAiReplies, listRecentMessages } from "../../repositories/messagesRepo.ts";
 import { getRestaurantById } from "../../repositories/restaurantsRepo.ts";
 import type { AiTurnUsage, ConversationRow, MessageKind } from "../../types.ts";
-import { getFlowState, type GuestIdentity } from "../flow.ts";
+import { getFlowState, type GuestIdentity, isAgentTurnOutdated } from "../flow.ts";
 import { getDishDetails } from "../menu.ts";
 import { type FlowHolder, REPLY, runTool, TOOL_SCHEMAS } from "./tools.ts";
 
@@ -43,6 +43,7 @@ export type AgentSuggestion =
  * draft — агент изменил черновик брони/обращения (сессия 3): новый шаг и его экран. Черновик уже сохранён;
  * обработчик показывает под ответом кнопки этого шага (или карточку «Отправить») вместо suggestions.
  * Есть и у fallback: черновик записан до сбоя, и гостю лучше показать шаг, чем главное меню.
+ * outdated — пока модель думала, сценарий отменили или подключился менеджер (BUG-005): гостю ничего не отправлять.
  */
 export type AgentTurnResult =
   | {
@@ -54,7 +55,8 @@ export type AgentTurnResult =
     usage: AiTurnUsage;
     draft: AdvanceResult | null;
   }
-  | { kind: "fallback"; reason: FallbackReason; model?: string; usage?: AiTurnUsage; draft: AdvanceResult | null };
+  | { kind: "fallback"; reason: FallbackReason; model?: string; usage?: AiTurnUsage; draft: AdvanceResult | null }
+  | { kind: "outdated" };
 
 export interface AgentDeps {
   client: SupabaseClient;
@@ -93,15 +95,38 @@ export async function isAiLimitReached(
  * Ход агента по последней реплике гостя. Реплика к этому моменту уже записана в messages (её пишет роутер),
  * поэтому она приходит последней строкой окна истории, отдельно её не передаём.
  * Не бросает: любой сбой — fallback с причиной, гость получит кнопки (инвариант «кнопки работают всегда»).
+ * Последним делом сверяется с диалогом: ход мог устареть, пока модель отвечала (до 45 с).
  */
-export async function runAgentTurn(
-  deps: AgentDeps,
-  input: { conversation: ConversationRow; settings: AiSettings; guest?: GuestIdentity },
-): Promise<AgentTurnResult> {
+export async function runAgentTurn(deps: AgentDeps, input: AgentTurnInput): Promise<AgentTurnResult> {
+  const turn = await runTurn(deps, input);
+  if (turn.kind === "outdated") return turn;
+  try {
+    const inFlow = turn.draft !== null || getFlowState(input.conversation, deps.now) !== null;
+    if (await isAgentTurnOutdated(deps.client, input.conversation, inFlow)) return { kind: "outdated" };
+  } catch (error) {
+    // Проверка не удалась — отвечаем: молчание хуже лишнего ответа, а черновик и так защищён условием в UPDATE.
+    console.error("agent outdated check failed:", error instanceof Error ? error.name : "unknown");
+  }
+  return turn;
+}
+
+interface AgentTurnInput {
+  conversation: ConversationRow;
+  settings: AiSettings;
+  guest?: GuestIdentity;
+}
+
+async function runTurn(deps: AgentDeps, input: AgentTurnInput): Promise<AgentTurnResult> {
   const now = deps.now ?? new Date();
   const startedAt = Date.now();
   // Живой черновик: из диалога в начале хода, дальше его обновляют draft tools.
-  const flow: FlowHolder = { state: getFlowState(input.conversation, now), changed: null, queue: Promise.resolve() };
+  const flow: FlowHolder = {
+    state: getFlowState(input.conversation, now),
+    changed: null,
+    queue: Promise.resolve(),
+    epoch: input.conversation.state_epoch,
+    outdated: false,
+  };
   // Расход копится по каждому ответу модели; ms ставится в конце хода (finish).
   const usage: AiTurnUsage = { calls: 0, inputTokens: 0, outputTokens: 0, thoughtTokens: 0, ms: 0 };
   const finish = () => ({ ...usage, ms: Date.now() - startedAt });
@@ -196,6 +221,8 @@ export async function runAgentTurn(
         toolsUsed.push(call.name);
         return { callId: call.id, name: call.name, result: await runTool(toolCtx, call) };
       }));
+      // Черновик отклонён: сценарий уже не тот. Дальше токены тратить незачем.
+      if (flow.outdated) return { kind: "outdated" };
       messages.push({ role: "tool", results });
     }
     // Даже на последнем раунде (разрешён только reply) ответа нет.

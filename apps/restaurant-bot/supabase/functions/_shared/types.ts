@@ -85,6 +85,8 @@ export interface ConversationRow {
   display_name: string | null;
   // Состояние пошагового сценария (бронь, обращение), {} = нет сценария. Разбирается через parseFlowState.
   state: Record<string, unknown>;
+  // Поколение сценария: меняется при каждой записи state, кроме черновика агента (см. conversationsRepo).
+  state_epoch: string;
   last_message_at: string | null;
   // Последнее навигационное сообщение бота (S06d): { screen, message_id, at, faq_answer_id? }. Разбирается через parseLastNav.
   last_nav: unknown | null;

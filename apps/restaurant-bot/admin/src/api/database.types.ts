@@ -133,6 +133,7 @@ export type Database = {
           manager_last_read_at: string | null
           restaurant_id: string
           state: Json
+          state_epoch: string
         }
         Insert: {
           channel?: string
@@ -151,6 +152,7 @@ export type Database = {
           manager_last_read_at?: string | null
           restaurant_id: string
           state?: Json
+          state_epoch?: string
         }
         Update: {
           channel?: string
@@ -169,6 +171,7 @@ export type Database = {
           manager_last_read_at?: string | null
           restaurant_id?: string
           state?: Json
+          state_epoch?: string
         }
         Relationships: [
           {
@@ -781,6 +784,10 @@ export type Database = {
           handoff_until: string
           was_active: boolean
         }[]
+      }
+      cancel_booking_by_guest: {
+        Args: { p_conversation_id: string; p_id: string; p_now?: string }
+        Returns: Json
       }
       check_rate_limit: {
         Args: {

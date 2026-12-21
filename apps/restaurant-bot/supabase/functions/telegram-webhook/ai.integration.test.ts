@@ -3,7 +3,7 @@
 //   deno test --allow-env --allow-net --allow-read --env-file=../../.env telegram-webhook/ai.integration.test.ts
 // Без SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY пропускается.
 import { assert, assertEquals } from "@std/assert";
-import { AI_FALLBACK, aiWelcomeText, MAIN_MENU_KEYBOARD, MENU_BOOKING, MENU_MAIN } from "../_shared/content.ts";
+import { AI_FALLBACK, aiWelcomeText, FLOW_CANCELLED, MAIN_MENU_KEYBOARD, MENU_BOOKING, MENU_MAIN, MENU_MANAGER } from "../_shared/content.ts";
 import { availableDates } from "../_shared/domain/bookingRules.ts";
 import { freeHoursOn } from "../_shared/domain/bookingDraft.ts";
 import { buildCallback } from "../_shared/domain/callbackData.ts";
@@ -472,4 +472,100 @@ Deno.test({
         "реплика менеджера помечена для модели",
       );
     }),
+});
+
+// ---------------------------------------------------------------- BUG-005: диалог изменился, пока модель думала
+
+/** Сценарий и ручной режим диалога, как они лежат в БД. */
+async function conversationRow(s: AiScenario) {
+  const { data, error } = await s.client.from("conversations").select("state, handoff_until")
+    .eq("id", await s.guest.conversationId()).single();
+  if (error) throw error;
+  return data;
+}
+
+/** То же, что begin_manager_handoff (RPC требует JWT менеджера; сама RPC проверяется в тестах админки). */
+async function connectManager(s: AiScenario): Promise<void> {
+  const { error } = await s.client.from("conversations")
+    .update({ state: {}, state_epoch: crypto.randomUUID(), handoff_until: new Date(Date.now() + 30 * 60_000).toISOString() })
+    .eq("id", await s.guest.conversationId());
+  if (error) throw error;
+}
+
+/** Гость пишет текст, модель «думает», за это время случается during, потом она отвечает черновиком. */
+async function lateDraft(during: (s: AiScenario) => Promise<void>, check: (s: AiScenario) => Promise<void>): Promise<void> {
+  let ctx: AiScenario;
+  await aiScenario([
+    async () => {
+      await during(ctx);
+      return call("draftBooking", { guests: 4 });
+    },
+  ], async (s) => {
+    ctx = s;
+    await s.guest.text("столик на четверых");
+    await check(s);
+    assertEquals(s.llm.requests.length, 1, "устаревший ход продолжает тратить токены");
+  });
+}
+
+Deno.test({
+  ...opts,
+  name: "BUG-005: /cancel во время хода агента → черновик не воскресает, карточки нет",
+  fn: () =>
+    lateDraft((s) => s.guest.text("/cancel").then(() => {}), async (s) => {
+      assertEquals((await conversationRow(s)).state, {});
+      assertEquals(s.guest.screen().text, FLOW_CANCELLED);
+    }),
+});
+
+Deno.test({
+  ...opts,
+  name: "BUG-005: новый сценарий во время хода агента → остаётся он, а не черновик агента",
+  fn: () =>
+    lateDraft((s) => s.guest.tap(MENU_MANAGER).then(() => {}), async (s) => {
+      assertEquals((await conversationRow(s)).state.flow, "guest_request");
+      assert(buttonsOf(s).some(hasActionPrefix("k=")), "на экране не сценарий, который начал гость");
+    }),
+});
+
+Deno.test({
+  ...opts,
+  name: "BUG-005: менеджер подключился во время хода агента → черновика нет, бот молчит",
+  fn: () =>
+    lateDraft(connectManager, async (s) => {
+      assertEquals((await conversationRow(s)).state, {});
+      assertEquals(s.guest.messages(), []);
+    }),
+});
+
+Deno.test({
+  ...opts,
+  name: "BUG-005: менеджер подключился, а агент отвечает обычным текстом → бот тоже молчит",
+  fn: async () => {
+    let ctx: AiScenario;
+    await aiScenario([async () => {
+      await connectManager(ctx);
+      return answer("Парковка есть.");
+    }], async (s) => {
+      ctx = s;
+      await s.guest.text("есть парковка?");
+      assertEquals(s.guest.messages(), []);
+    });
+  },
+});
+
+Deno.test({
+  ...opts,
+  name: "BUG-005: гость открыл меню, пока агент отвечал на вопрос → ответ всё равно приходит",
+  fn: async () => {
+    let ctx: AiScenario;
+    await aiScenario([async () => {
+      await ctx.guest.tap(MENU_MAIN);
+      return answer("Парковка есть.");
+    }], async (s) => {
+      ctx = s;
+      await s.guest.text("есть парковка?");
+      assertEquals(s.guest.screen().text, "Парковка есть.");
+    });
+  },
 });

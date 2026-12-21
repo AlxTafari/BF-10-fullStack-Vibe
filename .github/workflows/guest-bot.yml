@@ -19,12 +19,19 @@ on:
     paths:
       - "apps/restaurant-bot/**"
       - ".github/workflows/guest-bot.yml"
+      # Общие файлы монорепо: из них ставятся зависимости админки (BUG-007).
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
   # PR в main: открытие и каждый новый коммит в его ветку. Только проверки, деплоя на PR не будет.
   pull_request:
     branches: [main]
     paths:
       - "apps/restaurant-bot/**"
       - ".github/workflows/guest-bot.yml"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
   # Ручной запуск из вкладки Actions.
   workflow_dispatch:
 

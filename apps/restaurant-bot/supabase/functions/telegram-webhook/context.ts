@@ -13,7 +13,10 @@ export interface HandlerContext {
   /** Имя из профиля Telegram (first_name) — для кнопки «Использовать Telegram» в брони. */
   firstName: string | null;
   conversation: ConversationRow;
-  /** Личный чат: только в нём бот удаляет дубли и правит сообщения на месте (S06d). */
+  /**
+   * Личный чат: только в нём бот удаляет дубли и правит сообщения на месте (S06d). Роутер другие чаты
+   * не пропускает (BUG-004), поэтому сейчас всегда true.
+   */
   isPrivate: boolean;
   /** message_id сообщения, под которым нажата кнопка; null для текстовых апдейтов. */
   callbackMessageId: number | null;

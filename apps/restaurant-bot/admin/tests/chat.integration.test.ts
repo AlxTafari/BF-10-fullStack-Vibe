@@ -447,7 +447,8 @@ describe.skipIf(!enabled)("Чат: курсор, RLS, триггер, непро
 
       expect((await managerB.rpc("begin_manager_handoff", { p_conversation_id: conv })).error?.message).toBe("not_found");
       expect((await anon.rpc("begin_manager_handoff", { p_conversation_id: conv })).error).not.toBeNull();
-      expect((await conversationRow(conv)).handoff_until).toBeNull();
+      const before = await conversationRow(conv);
+      expect(before.handoff_until).toBeNull();
 
       const first = await managerA.rpc("begin_manager_handoff", { p_conversation_id: conv });
       expect(first.error).toBeNull();
@@ -459,6 +460,8 @@ describe.skipIf(!enabled)("Чат: курсор, RLS, триггер, непро
       expect(left).toBeLessThanOrEqual(30 * 60_000 + 5_000);
       const after = await conversationRow(conv);
       expect(after.state).toEqual({});
+      // Новое поколение: ход AI, начатый до подключения, свой черновик уже не запишет (BUG-005).
+      expect(after.state_epoch).not.toBe(before.state_epoch);
 
       const again = await managerA.rpc("begin_manager_handoff", { p_conversation_id: conv });
       expect(again.data?.[0]?.was_active).toBe(true);

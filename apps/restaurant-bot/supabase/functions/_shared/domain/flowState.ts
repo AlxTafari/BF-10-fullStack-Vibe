@@ -81,6 +81,35 @@ export type FlowState = BookingState | GuestRequestState;
 
 export type FlowInput = { type: "text"; text: string } | { type: "action"; action: string };
 
+/** Какому шагу принадлежит кнопка. «Назад», «Отменить», «Начать заново» есть на многих шагах — их здесь нет. */
+const ACTION_STEPS: Record<FlowState["flow"], [action: RegExp, step: BookingStep | GuestRequestStep][]> = {
+  booking: [
+    [/^d=/, "date"],
+    [/^p=/, "period"],
+    [/^h=/, "hour"],
+    [/^(keep|to_manager)$/, "guests"],
+    [/^tg$/, "name"],
+    [/^me$/, "contact"],
+    [/^(send|edit)$/, "confirm"],
+    [/^e=/, "edit"],
+  ],
+  guest_request: [
+    [/^k=/, "kind"],
+    [/^(me|skip)$/, "contact"],
+    [/^(send|edit)$/, "confirm"],
+    [/^e=/, "edit"],
+  ],
+};
+
+/**
+ * Кнопка известная, но не от текущего шага: второй тап по той же кнопке или нажатие на старом сообщении (BUG-003).
+ * Неизвестное действие — false: его отклонит сам шаг.
+ */
+export function isOtherStepAction(state: FlowState, action: string): boolean {
+  const owner = ACTION_STEPS[state.flow].find(([pattern]) => pattern.test(action));
+  return owner !== undefined && owner[1] !== state.step;
+}
+
 /** Всё внешнее, что нужно сценарию; чистой функции его передают снаружи. */
 export interface FlowEnv {
   now: Date;

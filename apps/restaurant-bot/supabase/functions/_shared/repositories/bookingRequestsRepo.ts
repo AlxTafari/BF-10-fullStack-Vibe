@@ -73,37 +73,24 @@ export async function findPendingChange(client: SupabaseClient, originalId: stri
 }
 
 /**
- * Отмена гостем: одним UPDATE с условиями (живой статус, бронь в будущем, своя заявка).
+ * Отмена гостем вместе с ожидающим изменением — одной транзакцией (RPC cancel_booking_by_guest, BUG-006).
+ * Условия внутри RPC: живой статус, бронь в будущем, своя заявка.
  * null — отменять нечего (уже отменена, прошла, чужая): повторное нажатие не даёт второго уведомления.
  */
-export async function cancelBookingIfActive(
+export async function cancelBookingWithChange(
   client: SupabaseClient,
   id: string,
   conversationId: string,
   nowIso: string,
-): Promise<BookingRequestRow | null> {
-  const { data, error } = await client
-    .from("booking_requests")
-    .update({ status: "cancelled" })
-    .eq("id", id)
-    .eq("conversation_id", conversationId)
-    .in("status", ["pending", "confirmed"])
-    .gt("booking_at", nowIso)
-    .select("*");
+): Promise<{ booking: BookingRequestRow; changeCancelled: boolean } | null> {
+  const { data, error } = await client.rpc("cancel_booking_by_guest", {
+    p_id: id,
+    p_conversation_id: conversationId,
+    p_now: nowIso,
+  });
   if (error) throw error;
-  return (data?.[0] as BookingRequestRow | undefined) ?? null;
-}
-
-/** Отмена брони отменяет и её ожидающее изменение. true — такое изменение было. */
-export async function cancelPendingChanges(client: SupabaseClient, originalId: string): Promise<boolean> {
-  const { data, error } = await client
-    .from("booking_requests")
-    .update({ status: "cancelled" })
-    .eq("replaces_id", originalId)
-    .eq("status", "pending")
-    .select("id");
-  if (error) throw error;
-  return (data?.length ?? 0) > 0;
+  const result = data as { booking: BookingRequestRow; change_cancelled: boolean } | null;
+  return result && { booking: result.booking, changeCancelled: result.change_cancelled };
 }
 
 /** Гость получил сообщение о решении менеджера (notify-guest). */
